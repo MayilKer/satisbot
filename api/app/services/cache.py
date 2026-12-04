@@ -32,3 +32,10 @@ def delete_prefix(prefix: str) -> int:
     for key in r.scan_iter(match=f"{prefix}*", count=500):  # SCAN, а не KEYS: не блокирует Redis
         deleted += r.delete(key)
     return deleted
+
+def check_rate_limit(key: str, limit: int, window_sec: int = 60) -> bool:
+    """True — можно обрабатывать, False — лимит исчерпан."""
+    count = r.incr(key)              # +1 к счётчику этого покупателя, получаем новое значение
+    if count == 1:                   # первое сообщение в этой минуте
+        r.expire(key, window_sec)    # через 60 секунд счётчик удалится сам
+    return count <= limit            # 1..20 → True (можно), 21+ → False (лимит)

@@ -9,7 +9,7 @@ from sqlalchemy import text
 from app.config import settings
 from app.db import models  # noqa: F401 — регистрирует модели в Base.metadata
 from app.db.session import Base, engine
-
+from app.routers import chat
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -18,6 +18,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="SatışBot API", version="0.1.0", lifespan=lifespan)
+app.include_router(chat.router)
 
 redis_client = redis.Redis.from_url(settings.redis_url)
 qdrant = QdrantClient(url=settings.qdrant_url)

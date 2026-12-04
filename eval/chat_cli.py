@@ -1,31 +1,13 @@
 import argparse
-import readline
-from langchain_core.messages import AIMessage, HumanMessage
+import readline  # noqa: F401 — Backspace стирает букву целиком, стрелки листают историю
+
+from langchain_core.messages import HumanMessage
 from sqlalchemy import select
 
 from app.agent.builder import get_graph
+from app.agent.utils import clean_text, text_of, tools_used_this_turn
 from app.db.models import Store
 from app.db.session import SessionLocal
-
-
-def text_of(message) -> str:
-    """У Claude content бывает строкой или списком блоков — достаём текст."""
-    if isinstance(message.content, str):
-        return message.content
-    return "".join(b.get("text", "") for b in message.content if isinstance(b, dict))
-
-def clean(text: str) -> str:
-    """Убирает «осколки» байтов, которые терминал мог оставить при редактировании строки."""
-    return text.encode("utf-8", "surrogateescape").decode("utf-8", "ignore").strip()
-
-def tools_used_this_turn(messages) -> list[str]:
-    names = []
-    for m in reversed(messages):
-        if isinstance(m, HumanMessage):
-            break
-        if isinstance(m, AIMessage) and m.tool_calls:
-            names.extend(c["name"] for c in m.tool_calls)
-    return list(reversed(names))
 
 
 def main():
@@ -46,7 +28,7 @@ def main():
 
     print("Пиши сообщение (пустая строка или exit — выход)")
     while True:
-        text = clean(input("\n👤 "))
+        text = clean_text(input("\n👤 "))
         if text in ("", "exit", "quit"):
             break
         result = graph.invoke({"messages": [HumanMessage(content=text)], "store_id": store.id}, config=config)

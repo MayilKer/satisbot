@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     voyage_api_key: str = ""
     embedding_model: str = "voyage-4"
     rerank_model: str = "rerank-2.5"
+    chat_rate_limit: int = 20  # сообщений в минуту на пользователя
 
 
 settings = Settings()

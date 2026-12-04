@@ -10,7 +10,7 @@ from app.agent.understand import build_understand_chain, llm
 from app.db.models import Store
 from app.db.session import SessionLocal
 
-AGENT_PROMPT_VERSION = "agent_v1"
+AGENT_PROMPT_VERSION = "agent_v2"
 AGENT_PROMPT = (Path(__file__).parent / "prompts" / f"{AGENT_PROMPT_VERSION}.md").read_text(encoding="utf-8")
 MAX_TOOL_STEPS = 5
 HISTORY_WINDOW = 20  # сколько последних сообщений видит агент
