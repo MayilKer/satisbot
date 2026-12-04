@@ -14,8 +14,9 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     reply: str
-    language: str
-    intent: str
+    language: str | None
+    intent: str | None
     tools_used: list[str]
     thread_id: str
     latency_ms: int
+    status: str = "bot"

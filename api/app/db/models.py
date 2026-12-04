@@ -65,3 +65,18 @@ class FAQ(Base):
     answer: Mapped[str] = mapped_column(Text)
     lang: Mapped[str] = mapped_column(String(5))
     category: Mapped[str | None] = mapped_column(String(100))
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    store_id: Mapped[int] = mapped_column(ForeignKey("stores.id", ondelete="CASCADE"), index=True)
+    thread_id: Mapped[str] = mapped_column(String(200), unique=True)
+    channel: Mapped[str] = mapped_column(String(20))
+    external_user_id: Mapped[str] = mapped_column(String(100))
+    status: Mapped[str] = mapped_column(String(20), default="bot", index=True)  # bot / waiting_operator / operator
+    handoff_reason: Mapped[str | None] = mapped_column(Text)
+    pending_messages: Mapped[list] = mapped_column(JSONB, default=list)  # что покупатель написал, пока ждёт оператора
+    last_message_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_inbound_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # для окон ответа Meta
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

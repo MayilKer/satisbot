@@ -9,9 +9,12 @@ from app.agent.tools import build_tools
 from app.agent.understand import build_understand_chain, llm
 from app.db.models import Store
 from app.db.session import SessionLocal
+from langgraph.types import interrupt
+from app.agent.utils import text_of as text_of_message
 
-AGENT_PROMPT_VERSION = "agent_v2"
+AGENT_PROMPT_VERSION = "agent_v3"
 AGENT_PROMPT = (Path(__file__).parent / "prompts" / f"{AGENT_PROMPT_VERSION}.md").read_text(encoding="utf-8")
+OPERATOR_PREFIX = "[Менеджер магазина]: "
 MAX_TOOL_STEPS = 5
 HISTORY_WINDOW = 20  # сколько последних сообщений видит агент
 
@@ -32,9 +35,12 @@ def understand_chain_for(store_id: int):
 
 def conversation_only(messages: list) -> list:
     """Для understand нужен только «разговор»: реплики покупателя и текстовые ответы бота, без вызовов tools."""
-    history = [m if isinstance(m, HumanMessage) else text_only(m)
-               for m in messages
-               if isinstance(m, HumanMessage) or (isinstance(m, AIMessage) and not m.tool_calls)]
+    history = []
+    for m in messages:
+        if isinstance(m, HumanMessage):
+            history.append(m)
+        elif isinstance(m, AIMessage) and not m.tool_calls:
+            history.append(mark_operator(m) if m.name == "operator" else text_only(m))
     history = history[-10:]
     while history and not isinstance(history[0], HumanMessage):  # диалог должен начинаться с покупателя
         history.pop(0)
@@ -79,6 +85,7 @@ def agent_node(state: ChatState) -> dict:
                            max_tokens=HISTORY_WINDOW, start_on="human")
     last_human = max(i for i, m in enumerate(window) if isinstance(m, HumanMessage))
     window = [strip_thinking(m) if i < last_human else m for i, m in enumerate(window)]
+    window = [mark_operator(m) for m in window]
     response = llm.bind_tools(build_tools(state["store_id"])).invoke(
         [system, *window],
         config={"run_name": "agent", "metadata": {"prompt_version": AGENT_PROMPT_VERSION}},
@@ -107,9 +114,26 @@ def tools_node(state: ChatState) -> dict:
 
 
 def handoff_node(state: ChatState) -> dict:
-    # заглушка: на Дне 4 здесь будет interrupt() и панель оператора
+    """Сообщает покупателю, что вопрос передан менеджеру. Это сообщение остаётся в истории диалога."""
     text = HANDOFF_TEXT.get(state.get("language"), HANDOFF_TEXT["az"])
     return {"messages": [AIMessage(content=text)]}
+
+
+def operator_node(state: ChatState) -> dict:
+    """Пауза: граф ждёт решения оператора.
+    При продолжении узел выполнится с начала, поэтому до interrupt() нет побочных эффектов."""
+    decision = interrupt({"reason": state.get("handoff_reason"), "language": state.get("language")})
+    # decision приходит из API: {"action": "reply" | "release", "text": str | None, "customer_messages": [str, ...]}
+    new_messages = [HumanMessage(content=m) for m in decision.get("customer_messages", [])]
+    if decision.get("text"):
+        new_messages.append(AIMessage(content=decision["text"], name="operator"))
+    return {"messages": new_messages, "operator_action": decision["action"]}
+
+
+def route_after_operator(state: ChatState) -> str:
+    if state["operator_action"] == "release":
+        return "end"
+    return "operator"
 
 
 # ---------- маршруты (условные рёбра) ----------
@@ -124,3 +148,9 @@ def route_after_agent(state: ChatState) -> str:
     if state["messages"][-1].tool_calls:
         return "tools"
     return "end"
+
+def mark_operator(message):
+    """Модель не видит поле name, поэтому помечаем ответы менеджера прямо в тексте."""
+    if isinstance(message, AIMessage) and message.name == "operator":
+        return AIMessage(content=OPERATOR_PREFIX + text_of_message(message), name="operator")
+    return message
