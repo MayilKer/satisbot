@@ -63,6 +63,19 @@ services:
         condition: service_healthy
       qdrant:
         condition: service_started
+  panel:
+    build: ./panel
+    container_name: satisbot-panel
+    restart: unless-stopped
+    environment:
+      - API_URL=http://api:8000
+      - STORE_ID=2
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./panel:/panel
+    depends_on:
+      - api
 volumes:
   pgdata:
   qdrant_data:
