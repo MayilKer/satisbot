@@ -36,7 +36,7 @@ def chat(req: ChatRequest) -> ChatResponse:
         now = datetime.now(timezone.utc)
         conv.last_message_at = now
         conv.last_inbound_at = now
-
+        db.commit()  # диалог должен быть виден инструментам; не держим транзакцию во время LLM
         # Диалог у оператора: бот молчит, сообщение копится для оператора, токены не тратятся
         if conv.status != "bot":
             conv.pending_messages = [*conv.pending_messages, message]  # новый список, иначе SQLAlchemy не заметит изменение JSONB

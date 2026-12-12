@@ -3,16 +3,17 @@ from functools import lru_cache
 from pathlib import Path
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage, trim_messages
+from langchain_core.runnables import RunnableConfig
+from langgraph.types import interrupt
 
 from app.agent.state import ChatState
 from app.agent.tools import build_tools
 from app.agent.understand import build_understand_chain, llm
+from app.agent.utils import text_of as text_of_message
 from app.db.models import Store
 from app.db.session import SessionLocal
-from langgraph.types import interrupt
-from app.agent.utils import text_of as text_of_message
 
-AGENT_PROMPT_VERSION = "agent_v3"
+AGENT_PROMPT_VERSION = "agent_v4"
 AGENT_PROMPT = (Path(__file__).parent / "prompts" / f"{AGENT_PROMPT_VERSION}.md").read_text(encoding="utf-8")
 OPERATOR_PREFIX = "[Менеджер магазина]: "
 MAX_TOOL_STEPS = 5
@@ -33,18 +34,14 @@ def understand_chain_for(store_id: int):
         return build_understand_chain(store.attribute_schema)
 
 
-def conversation_only(messages: list) -> list:
-    """Для understand нужен только «разговор»: реплики покупателя и текстовые ответы бота, без вызовов tools."""
-    history = []
-    for m in messages:
-        if isinstance(m, HumanMessage):
-            history.append(m)
-        elif isinstance(m, AIMessage) and not m.tool_calls:
-            history.append(mark_operator(m) if m.name == "operator" else text_only(m))
-    history = history[-10:]
-    while history and not isinstance(history[0], HumanMessage):  # диалог должен начинаться с покупателя
-        history.pop(0)
-    return history
+# ---------- помощники для истории ----------
+
+def mark_operator(message):
+    """Модель не видит поле name, поэтому помечаем ответы менеджера прямо в тексте."""
+    if isinstance(message, AIMessage) and message.name == "operator":
+        return AIMessage(content=OPERATOR_PREFIX + text_of_message(message), name="operator")
+    return message
+
 
 def strip_thinking(message):
     """Убирает подписанные блоки thinking из ответа модели: остаются текст и вызовы tools."""
@@ -62,6 +59,21 @@ def text_only(message) -> AIMessage:
     text = "".join(b.get("text", "") for b in message.content if isinstance(b, dict))
     return AIMessage(content=text)
 
+
+def conversation_only(messages: list) -> list:
+    """Для understand нужен только «разговор»: реплики покупателя и текстовые ответы бота, без вызовов tools."""
+    history = []
+    for m in messages:
+        if isinstance(m, HumanMessage):
+            history.append(m)
+        elif isinstance(m, AIMessage) and not m.tool_calls:
+            history.append(mark_operator(m) if m.name == "operator" else text_only(m))
+    history = history[-10:]
+    while history and not isinstance(history[0], HumanMessage):  # диалог должен начинаться с покупателя
+        history.pop(0)
+    return history
+
+
 # ---------- узлы ----------
 
 def understand_node(state: ChatState) -> dict:
@@ -76,7 +88,8 @@ def understand_node(state: ChatState) -> dict:
     }
 
 
-def agent_node(state: ChatState) -> dict:
+def agent_node(state: ChatState, config: RunnableConfig) -> dict:
+    thread_id = config["configurable"]["thread_id"]  # LangGraph передаёт config в узел сам
     hint = (f"intent: {state['intent']}; поисковый запрос на русском: {state.get('search_query_ru')}; "
             f"фильтры: {state.get('filters')}")
     system = SystemMessage(AGENT_PROMPT.replace("{language}", state["language"]).replace("{hint}", hint))
@@ -86,16 +99,18 @@ def agent_node(state: ChatState) -> dict:
     last_human = max(i for i, m in enumerate(window) if isinstance(m, HumanMessage))
     window = [strip_thinking(m) if i < last_human else m for i, m in enumerate(window)]
     window = [mark_operator(m) for m in window]
-    response = llm.bind_tools(build_tools(state["store_id"])).invoke(
+    response = llm.bind_tools(build_tools(state["store_id"], thread_id)).invoke(
         [system, *window],
+        # это config вызова LLM (имя и метаданные для LangSmith), а не config узла
         config={"run_name": "agent", "metadata": {"prompt_version": AGENT_PROMPT_VERSION}},
     )
     return {"messages": [response]}
 
 
-def tools_node(state: ChatState) -> dict:
+def tools_node(state: ChatState, config: RunnableConfig) -> dict:
     """Выполняет все вызовы tools из последнего ответа агента. На КАЖДЫЙ вызов — свой ToolMessage."""
-    tools = {t.name: t for t in build_tools(state["store_id"])}
+    thread_id = config["configurable"]["thread_id"]
+    tools = {t.name: t for t in build_tools(state["store_id"], thread_id)}
     steps = state.get("steps", 0) + 1
     results = []
     for call in state["messages"][-1].tool_calls:
@@ -130,12 +145,6 @@ def operator_node(state: ChatState) -> dict:
     return {"messages": new_messages, "operator_action": decision["action"]}
 
 
-def route_after_operator(state: ChatState) -> str:
-    if state["operator_action"] == "release":
-        return "end"
-    return "operator"
-
-
 # ---------- маршруты (условные рёбра) ----------
 
 def route_after_understand(state: ChatState) -> str:
@@ -149,8 +158,8 @@ def route_after_agent(state: ChatState) -> str:
         return "tools"
     return "end"
 
-def mark_operator(message):
-    """Модель не видит поле name, поэтому помечаем ответы менеджера прямо в тексте."""
-    if isinstance(message, AIMessage) and message.name == "operator":
-        return AIMessage(content=OPERATOR_PREFIX + text_of_message(message), name="operator")
-    return message
+
+def route_after_operator(state: ChatState) -> str:
+    if state["operator_action"] == "release":
+        return "end"
+    return "operator"
