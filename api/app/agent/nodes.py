@@ -5,7 +5,7 @@ from pathlib import Path
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage, trim_messages
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import interrupt
-
+from app.services.customers import find_customer, profile_for_prompt
 from app.agent.state import ChatState
 from app.agent.tools import build_tools
 from app.agent.understand import build_understand_chain, llm
@@ -13,7 +13,7 @@ from app.agent.utils import text_of as text_of_message
 from app.db.models import Store
 from app.db.session import SessionLocal
 
-AGENT_PROMPT_VERSION = "agent_v4"
+AGENT_PROMPT_VERSION = "agent_v5"
 AGENT_PROMPT = (Path(__file__).parent / "prompts" / f"{AGENT_PROMPT_VERSION}.md").read_text(encoding="utf-8")
 OPERATOR_PREFIX = "[Менеджер магазина]: "
 MAX_TOOL_STEPS = 5
@@ -92,7 +92,13 @@ def agent_node(state: ChatState, config: RunnableConfig) -> dict:
     thread_id = config["configurable"]["thread_id"]  # LangGraph передаёт config в узел сам
     hint = (f"intent: {state['intent']}; поисковый запрос на русском: {state.get('search_query_ru')}; "
             f"фильтры: {state.get('filters')}")
-    system = SystemMessage(AGENT_PROMPT.replace("{language}", state["language"]).replace("{hint}", hint))
+    with SessionLocal() as db:
+        profile = profile_for_prompt(find_customer(db, thread_id))
+    system = SystemMessage(
+        AGENT_PROMPT.replace("{language}", state["language"])
+        .replace("{hint}", hint)
+        .replace("{profile}", profile)
+    )
     # последние сообщения; start_on="human" не даёт окну начаться с «обрезанного» вызова tool
     window = trim_messages(state["messages"], strategy="last", token_counter=len,
                            max_tokens=HISTORY_WINDOW, start_on="human")

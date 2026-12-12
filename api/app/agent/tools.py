@@ -9,11 +9,13 @@ from sqlalchemy import select
 from app.db.models import Conversation, Order, Product
 from app.db.session import SessionLocal
 from app.schemas.search import SearchFilters
+from app.services.customers import get_or_create_customer, remember_contacts
 from app.services.faq import search_faq
 from app.services.search import search_products
 
 PHONE_RE = re.compile(r"^\+994(10|50|51|55|60|70|77|99)\d{7}$")
 DUPLICATE_WINDOW = timedelta(minutes=10)
+SAVED = "saved"  # модель передаёт это слово вместо телефона/адреса из профиля
 
 
 def normalize_phone(raw: str) -> str | None:
@@ -24,6 +26,10 @@ def normalize_phone(raw: str) -> str | None:
     elif digits.startswith("994"):
         digits = "+" + digits
     return digits if PHONE_RE.match(digits) else None
+
+
+def is_saved(value: str | None) -> bool:
+    return (value or "").strip().lower() == SAVED
 
 
 class SearchProductsInput(BaseModel):
@@ -46,9 +52,9 @@ class CreateOrderInput(BaseModel):
     product_id: int = Field(description="id товара из search_products или get_product")
     quantity: int = Field(1, description="количество, от 1 до 5")
     customer_name: str = Field(description="имя покупателя")
-    phone: str = Field(description="телефон покупателя, как он его написал")
+    phone: str = Field(description="телефон, как его написал покупатель, или 'saved', если покупатель подтвердил сохранённый номер из профиля")
     delivery: Literal["pickup", "courier"] = Field(description="pickup — самовывоз, courier — доставка")
-    address: str | None = Field(None, description="адрес, нужен только для courier")
+    address: str | None = Field(None, description="адрес для courier, или 'saved', если покупатель подтвердил сохранённый адрес из профиля")
     comment: str | None = Field(None, description="пожелания покупателя")
 
 
@@ -111,32 +117,44 @@ def build_tools(store_id: int, thread_id: str | None = None) -> list:
         # 1. Проверки без БД: дёшево и быстро
         if thread_id is None:
             return {"error": "Заказ можно оформить только внутри диалога"}
-        phone_norm = normalize_phone(phone)
-        if phone_norm is None:
-            return {"error": "Неверный телефон. Нужен азербайджанский номер, например 050 123 45 67"}
         if not 1 <= quantity <= 5:
             return {"error": "Количество должно быть от 1 до 5"}
-        if delivery == "courier" and not (address or "").strip():
-            return {"error": "Для доставки курьером нужен адрес"}
         if not customer_name.strip():
             return {"error": "Нужно имя покупателя"}
+        if not is_saved(phone):
+            phone_norm = normalize_phone(phone)
+            if phone_norm is None:
+                return {"error": "Неверный телефон. Нужен азербайджанский номер, например 050 123 45 67"}
 
         with SessionLocal() as db:
-            # TODO 1: товар есть, он из ЭТОГО магазина и в наличии
+            # 2. Товар есть, он из ЭТОГО магазина и в наличии
             p = db.get(Product, product_id)
             if p is None or p.store_id != store_id:
                 return {"error": f"Товар {product_id} не найден в этом магазине"}
             if not p.in_stock:
                 return {"error": f"«{p.title}» сейчас нет в наличии. Предложи похожий аромат."}
 
-            # TODO 2: диалог, к которому привязываем заказ
+            # 3. Диалог и профиль покупателя
             conv = db.scalar(select(Conversation).where(Conversation.thread_id == thread_id))
             if conv is None:
                 return {"error": "Диалог не найден"}
+            customer = get_or_create_customer(db, conv)
+
+            # 4. 'saved' -> берём из профиля. Полный номер модель не видит и не повторяет
+            if is_saved(phone):
+                if not customer.phone:
+                    return {"error": "Сохранённого телефона нет. Спроси номер у покупателя."}
+                phone_norm = customer.phone
+            if is_saved(address):
+                if not customer.address:
+                    return {"error": "Сохранённого адреса нет. Спроси адрес у покупателя."}
+                address = customer.address
+            if delivery == "courier" and not (address or "").strip():
+                return {"error": "Для доставки курьером нужен адрес"}
 
             price = float(p.price_azn) if p.price_azn is not None else None
 
-            # TODO 3: защита от дублей — та же заявка за последние 10 минут
+            # 5. Защита от дублей — та же заявка за последние 10 минут
             since = datetime.now(timezone.utc) - DUPLICATE_WINDOW
             dup = db.scalar(
                 select(Order).where(
@@ -155,7 +173,8 @@ def build_tools(store_id: int, thread_id: str | None = None) -> list:
                     "message": "Такая заявка уже создана. Не создавай новую, просто напомни номер.",
                 }
 
-            # TODO 4: создаём заявку; цена — из БД, а не от модели
+            # 6. Заявка (цена из БД, а не от модели) + запоминаем контакты в профиле
+            clean_address = (address or "").strip() or None
             order = Order(
                 store_id=store_id,
                 conversation_id=conv.id,
@@ -165,10 +184,12 @@ def build_tools(store_id: int, thread_id: str | None = None) -> list:
                 customer_name=customer_name.strip(),
                 phone=phone_norm,
                 delivery=delivery,
-                address=(address or "").strip() or None,
+                address=clean_address if delivery == "courier" else None,
                 comment=(comment or "").strip() or None,
             )
             db.add(order)
+            remember_contacts(customer, customer_name.strip(), phone_norm,
+                              clean_address if delivery == "courier" else None)
             db.commit()
 
             return {

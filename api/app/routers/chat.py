@@ -13,7 +13,7 @@ from app.db.session import SessionLocal
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.cache import check_rate_limit
 from app.services.conversations import get_or_create, graph_config
-
+from app.services.customers import get_or_create_customer, remember_preferences
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -58,6 +58,9 @@ def chat(req: ChatRequest) -> ChatResponse:
             conv.status = "waiting_operator"
             conv.handoff_reason = result.get("handoff_reason")
 
+        if result.get("intent") == "product":
+            customer = get_or_create_customer(db, conv)
+            remember_preferences(customer, result.get("filters") or {}, result.get("search_query_ru"))
 
         db.commit()
         return ChatResponse(
