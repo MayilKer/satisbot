@@ -1,0 +1,243 @@
+{
+  "name": "SatışBot",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "c582e4df-c77c-4d4d-a009-a0f6ce1aa43a",
+      "name": "Telegram Trigger",
+      "webhookId": "fc6f50ea-54d5-4c27-a750-bf7f561fd91c",
+      "credentials": {
+        "telegramApi": {
+          "id": "oZOOd0YQvj7mQ0oq",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "9672cf1d-320e-44b7-aa49-6bda92bf0267",
+              "leftValue": "={{ $json.message.chat.type }}",
+              "rightValue": "private",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            },
+            {
+              "id": "c49c92a9-334f-40ea-95cb-faaa84252f05",
+              "leftValue": "={{ $json.message.text }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        208,
+        0
+      ],
+      "id": "3d7e680c-0eb2-4635-9aeb-57c7a51f92ad",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "operation": "sendChatAction",
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}"
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        464,
+        -160
+      ],
+      "id": "7b9a0fb0-b095-4e42-aff5-0c791480d052",
+      "name": "Send a chat action",
+      "webhookId": "40c6226d-17c7-42d4-923f-7539eaf85e55",
+      "credentials": {
+        "telegramApi": {
+          "id": "oZOOd0YQvj7mQ0oq",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"store_id\": 2,\n  \"channel\": \"telegram\",\n  \"external_user_id\": \"{{ $('Telegram Trigger').item.json.message.chat.id }}\",\n  \"message\": {{ JSON.stringify($('Telegram Trigger').item.json.message.text) }}\n}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        672,
+        -160
+      ],
+      "id": "16e85eb9-a10a-460f-9160-ef3d9919c37c",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "a74e9a95-9e4f-428c-b4f3-8ed4db2832c0",
+              "leftValue": "={{ $json.reply }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        880,
+        -160
+      ],
+      "id": "394ac604-4e40-4c8c-96a3-5a3cc19640f2",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "={{ $json.reply }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1088,
+        -242.5
+      ],
+      "id": "bebaf263-ddf7-4cd7-b2d9-bd55de8ec85e",
+      "name": "Send a text message",
+      "webhookId": "57c7f75a-735f-471c-be1e-b2b21e794948",
+      "credentials": {
+        "telegramApi": {
+          "id": "oZOOd0YQvj7mQ0oq",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send a chat action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a chat action": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "ce70daaa-788a-48d4-ae94-df3409553a11",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "3f843183f6e6a006dfd4617f8fb73ce9ddeed1da2ca0a713aa50166fd4eb2c15"
+  },
+  "nodeGroups": [],
+  "id": "gpfS03zQlUEPEsGd",
+  "tags": []
+}
