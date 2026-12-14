@@ -1,5 +1,6 @@
 import logging
 import time
+from app.services.channels import render, reply_format
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException
@@ -64,7 +65,8 @@ def chat(req: ChatRequest) -> ChatResponse:
 
         db.commit()
         return ChatResponse(
-            reply=text_of(result["messages"][-1]),
+            reply=render(text_of(result["messages"][-1]), req.channel),
+            reply_format=reply_format(req.channel),
             language=result.get("language"),
             intent=result.get("intent"),
             tools_used=tools_used_this_turn(result["messages"]),

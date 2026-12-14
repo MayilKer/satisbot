@@ -38,16 +38,20 @@ services:
   n8n:
     image: n8nio/n8n:latest
     container_name: satisbot-n8n
+    restart: unless-stopped
     ports:
       - "5678:5678"
     environment:
       - GENERIC_TIMEZONE=Asia/Baku
       - TZ=Asia/Baku
+      - WEBHOOK_URL=${N8N_WEBHOOK_URL}
+      - N8N_PROXY_HOPS=1
     volumes:
       - n8n_data:/home/node/.n8n
   api:
     build: ./api
     container_name: satisbot-api
+    restart: unless-stopped
     env_file: .env
     ports:
       - "8000:8000"
@@ -76,6 +80,12 @@ services:
       - ./panel:/panel
     depends_on:
       - api
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate --url http://n8n:5678
+    depends_on:
+      - n8n
+    restart: unless-stopped
 volumes:
   pgdata:
   qdrant_data:

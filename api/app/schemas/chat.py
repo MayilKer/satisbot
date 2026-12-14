@@ -20,3 +20,4 @@ class ChatResponse(BaseModel):
     thread_id: str
     latency_ms: int
     status: str = "bot"
+    reply_format: str = "markdown"
