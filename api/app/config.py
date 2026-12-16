@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     embedding_model: str = "voyage-4"
     rerank_model: str = "rerank-2.5"
     chat_rate_limit: int = 20  # сообщений в минуту на пользователя
+    n8n_events_url: str = ""
+    events_secret: str = ""
 
 
 settings = Settings()

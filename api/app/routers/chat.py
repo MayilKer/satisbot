@@ -15,6 +15,7 @@ from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.cache import check_rate_limit
 from app.services.conversations import get_or_create, graph_config
 from app.services.customers import get_or_create_customer, remember_preferences
+from app.services.notify import notify_customer_message, notify_handoff
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -30,7 +31,8 @@ def chat(req: ChatRequest) -> ChatResponse:
         raise HTTPException(status_code=422, detail="Empty message")
 
     with SessionLocal() as db:
-        if db.get(Store, req.store_id) is None:
+        store = db.get(Store, req.store_id)                        # 🆕 сохраняем магазин в переменную
+        if store is None:                                          # 🆕 было: if db.get(Store, req.store_id) is None:
             raise HTTPException(status_code=404, detail="Store not found")
 
         conv = get_or_create(db, req.store_id, req.channel, req.external_user_id)
@@ -38,10 +40,12 @@ def chat(req: ChatRequest) -> ChatResponse:
         conv.last_message_at = now
         conv.last_inbound_at = now
         db.commit()  # диалог должен быть виден инструментам; не держим транзакцию во время LLM
+
         # Диалог у оператора: бот молчит, сообщение копится для оператора, токены не тратятся
         if conv.status != "bot":
-            conv.pending_messages = [*conv.pending_messages, message]  # новый список, иначе SQLAlchemy не заметит изменение JSONB
+            conv.pending_messages = [*conv.pending_messages, message]
             db.commit()
+            notify_customer_message(store, conv, message)          # 🆕 оповещение «💬 новое сообщение»
             return ChatResponse(reply="", language=None, intent="handoff", tools_used=[],
                                 thread_id=conv.thread_id, latency_ms=0, status=conv.status)
 
@@ -58,6 +62,7 @@ def chat(req: ChatRequest) -> ChatResponse:
         if get_graph().get_state(config).interrupts:
             conv.status = "waiting_operator"
             conv.handoff_reason = result.get("handoff_reason")
+            notify_handoff(store, conv, conv.handoff_reason, message)   # 🆕 оповещение «🔴 ждёт оператора»
 
         if result.get("intent") == "product":
             customer = get_or_create_customer(db, conv)

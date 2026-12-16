@@ -1,0 +1,81 @@
+{
+  "name": "SatışBot events",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "satisbot-events",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "4534095f-6344-4035-af1f-807c184f16ed",
+      "name": "Webhook",
+      "webhookId": "4139f203-388b-40ef-97b3-a53ff56b3fb2",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PYA5Yeg7MUYocYwa",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.body.chat_id }}",
+        "text": "={{ $json.body.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "ce5da1e8-7237-4b8d-ad07-507ff8aada4a",
+      "name": "Send a text message",
+      "webhookId": "49e3f018-4921-4978-a09b-e8b9685c976a",
+      "credentials": {
+        "telegramApi": {
+          "id": "oZOOd0YQvj7mQ0oq",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "8da506f6-3e06-4368-aa05-06653aacad17",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "3f843183f6e6a006dfd4617f8fb73ce9ddeed1da2ca0a713aa50166fd4eb2c15"
+  },
+  "nodeGroups": [],
+  "id": "51uViB2nC5bBO02s",
+  "tags": []
+}

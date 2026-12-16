@@ -12,6 +12,8 @@ from app.schemas.search import SearchFilters
 from app.services.customers import get_or_create_customer, remember_contacts
 from app.services.faq import search_faq
 from app.services.search import search_products
+from app.db.models import Conversation, Order, Product, Store
+from app.services.notify import notify_new_order
 
 PHONE_RE = re.compile(r"^\+994(10|50|51|55|60|70|77|99)\d{7}$")
 DUPLICATE_WINDOW = timedelta(minutes=10)
@@ -191,6 +193,8 @@ def build_tools(store_id: int, thread_id: str | None = None) -> list:
             remember_contacts(customer, customer_name.strip(), phone_norm,
                               clean_address if delivery == "courier" else None)
             db.commit()
+
+            notify_new_order(db.get(Store, store_id), conv, order, p.title)
 
             return {
                 "order_id": order.id,

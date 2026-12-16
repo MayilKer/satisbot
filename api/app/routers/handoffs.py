@@ -11,6 +11,7 @@ from app.agent.utils import clean_text, text_of
 from app.db.models import Conversation
 from app.db.session import SessionLocal
 from app.services.conversations import graph_config
+from app.services.notify import notify_customer
 
 router = APIRouter(prefix="/handoffs", tags=["operator"])
 
@@ -79,6 +80,8 @@ def resume(conversation_id: int, action: str, text: str | None) -> dict:
         conv.status = "bot" if action == "release" else "operator"
         conv.last_message_at = datetime.now(timezone.utc)
         db.commit()
+        if decision.get("text"):
+            notify_customer(conv, decision["text"])
         # delivered_text на Дне 5 n8n отправит покупателю в Telegram
         return {"conversation_id": conv.id, "status": conv.status, "channel": conv.channel,
                 "external_user_id": conv.external_user_id, "delivered_text": text}
