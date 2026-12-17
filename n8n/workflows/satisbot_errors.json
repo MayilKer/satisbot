@@ -1,0 +1,68 @@
+{
+  "name": "SatışBot errors",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "2c8009cd-c0d5-4d4d-84bf-d3551dfbcc45",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "chatId": "-5421501427",
+        "text": "=⚠️ Сбой workflow «{{ $json.workflow.name }}» Узел: {{ $json.execution.lastNodeExecuted }} Ошибка: {{ $json.execution.error.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "a6b66958-ca9f-4f1f-9d29-0d1a8ce7f278",
+      "name": "Send Message в группу",
+      "webhookId": "f0152e54-9d52-43d8-9a44-f48099227838",
+      "credentials": {
+        "telegramApi": {
+          "id": "oZOOd0YQvj7mQ0oq",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send Message в группу",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "2b6d3fd5-724c-4cf7-983a-b968c5cd9fb2",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "3f843183f6e6a006dfd4617f8fb73ce9ddeed1da2ca0a713aa50166fd4eb2c15"
+  },
+  "nodeGroups": [],
+  "id": "VxXRCh4AWq3vzTzw",
+  "tags": []
+}

@@ -68,10 +68,10 @@ items:
   - category: contacts
     ru:
       q: Какой у вас режим работы и как с вами связаться?
-      a: Работаем ежедневно с 10:00 до 21:00. Связаться можно через этого бота, WhatsApp или по телефону +994 XX XXX XX XX.
+      a: Работаем ежедневно с 10:00 до 21:00. Связаться можно через этого бота, WhatsApp или по телефону +994 12 555 00 00.
     az:
       q: İş saatlarınız necədir və sizinlə necə əlaqə saxlamaq olar?
-      a: Hər gün saat 10:00-dan 21:00-dək işləyirik. Bizimlə bu bot, WhatsApp və ya +994 XX XXX XX XX nömrəsi vasitəsilə əlaqə saxlaya bilərsiniz.
+      a: Hər gün saat 10:00-dan 21:00-dək işləyirik. Bizimlə bu bot, WhatsApp və ya +994 12 555 00 00 nömrəsi vasitəsilə əlaqə saxlaya bilərsiniz.
 
   - category: pickup
     ru:
@@ -79,7 +79,7 @@ items:
       a: Да, заказ можно забрать самостоятельно в нашем магазине по адресу [адрес]. Перед визитом мы подтвердим, что заказ готов.
     az:
       q: Mağazanız varmı, sifarişi özüm götürə bilərəmmi?
-      a: Bəli, sifarişi [ünvan] ünvanındakı mağazamızdan özünüz götürə bilərsiniz. Gəlməzdən əvvəl sifarişin hazır olduğunu təsdiqləyəcəyik.
+      a: Bəli, sifarişi Bakı, Nizami küç. 1 (demo) ünvanındakı mağazamızdan özünüz götürə bilərsiniz. Gəlməzdən əvvəl sifarişin hazır olduğunu təsdiqləyəcəyik.
 
   - category: consultation
     ru:

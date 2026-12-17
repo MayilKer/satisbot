@@ -43,16 +43,6 @@
                 "operation": "equals",
                 "name": "filter.operator.equals"
               }
-            },
-            {
-              "id": "c49c92a9-334f-40ea-95cb-faaa84252f05",
-              "leftValue": "={{ $json.message.text }}",
-              "rightValue": "",
-              "operator": {
-                "type": "string",
-                "operation": "notEmpty",
-                "singleValue": true
-              }
             }
           ],
           "combinator": "and"
@@ -76,18 +66,21 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        464,
-        -160
+        624,
+        -208
       ],
       "id": "7b9a0fb0-b095-4e42-aff5-0c791480d052",
       "name": "Send a chat action",
       "webhookId": "40c6226d-17c7-42d4-923f-7539eaf85e55",
+      "retryOnFail": true,
+      "maxTries": 2,
       "credentials": {
         "telegramApi": {
           "id": "oZOOd0YQvj7mQ0oq",
           "name": "Telegram account"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -95,19 +88,25 @@
         "url": "http://api:8000/chat",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"store_id\": 2,\n  \"channel\": \"telegram\",\n  \"external_user_id\": \"{{ $('Telegram Trigger').item.json.message.chat.id }}\",\n  \"message\": {{ JSON.stringify($('Telegram Trigger').item.json.message.text) }}\n}",
+        "jsonBody": "={\n  \"store_id\": 2,\n  \"channel\": \"telegram\",\n  \"external_user_id\": \"{{ $('Telegram Trigger').item.json.message.chat.id }}\",\n  \"message\": {{ JSON.stringify($('Telegram Trigger').item.json.message.text || $('Telegram Trigger').item.json.message.caption) }}\n}",
         "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
           "timeout": 60000
         }
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        672,
-        -160
+        832,
+        -208
       ],
       "id": "16e85eb9-a10a-460f-9160-ef3d9919c37c",
-      "name": "HTTP Request"
+      "name": "HTTP Request",
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -137,8 +136,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.3,
       "position": [
-        880,
-        -160
+        1136,
+        -352
       ],
       "id": "394ac604-4e40-4c8c-96a3-5a3cc19640f2",
       "name": "If1"
@@ -155,12 +154,120 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        1088,
-        -242.5
+        1440,
+        -288
       ],
       "id": "bebaf263-ddf7-4cd7-b2d9-bd55de8ec85e",
       "name": "Send a text message",
       "webhookId": "57c7f75a-735f-471c-be1e-b2b21e794948",
+      "credentials": {
+        "telegramApi": {
+          "id": "oZOOd0YQvj7mQ0oq",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "41a5a090-db26-44ee-8435-16adb5c296df",
+              "leftValue": "={{ $json.message.text || $json.message.caption }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        480,
+        -32
+      ],
+      "id": "b6298874-373e-4e38-8f71-06b157598940",
+      "name": "Есть текст?"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "Hələlik yalnız mətn mesajlarını başa düşürəm 🙏 Zəhmət olmasa, sualınızı yazın. Пока я понимаю только текст. Напишите, пожалуйста, вопрос словами.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        688,
+        64
+      ],
+      "id": "5dab4869-a956-4a75-b492-7936de5b5cb3",
+      "name": "Send a text message1",
+      "webhookId": "df8e2f75-b9fd-4316-8e24-0bce10beb2a3",
+      "credentials": {
+        "telegramApi": {
+          "id": "oZOOd0YQvj7mQ0oq",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "Bağışlayın, texniki fasilə var. Bir dəqiqədən sonra yenidən yazın 🙏 Извините, техническая пауза. Напишите, пожалуйста, через минуту.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1104,
+        -192
+      ],
+      "id": "8e7cec1b-2a05-418a-808a-65f9a83168df",
+      "name": "Send a text message2 покупателю",
+      "webhookId": "c0d894b5-1b02-4fbd-80c9-a3e4d2e35eb4",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "telegramApi": {
+          "id": "oZOOd0YQvj7mQ0oq",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "-5421501427",
+        "text": "=⚠️ Бот не смог ответить покупателю {{ $('Telegram Trigger').item.json.message.chat.id }} Ошибка: {{ $json.error.message }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1040,
+        0
+      ],
+      "id": "d333c033-9371-46dd-b4bd-59841056f900",
+      "name": "Send a text message2",
+      "webhookId": "c2d0c63e-27ad-48ca-8f07-2c584e598f0d",
       "credentials": {
         "telegramApi": {
           "id": "oZOOd0YQvj7mQ0oq",
@@ -186,7 +293,7 @@
       "main": [
         [
           {
-            "node": "Send a chat action",
+            "node": "Есть текст?",
             "type": "main",
             "index": 0
           }
@@ -212,6 +319,18 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Send a text message2 покупателю",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send a text message2",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -225,14 +344,36 @@
           }
         ]
       ]
+    },
+    "Есть текст?": {
+      "main": [
+        [
+          {
+            "node": "Send a chat action",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a text message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
   "settings": {
     "executionOrder": "v1",
-    "binaryMode": "separate"
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "VxXRCh4AWq3vzTzw",
+    "callerPolicy": "workflowsFromSameOwner"
   },
-  "versionId": "ce70daaa-788a-48d4-ae94-df3409553a11",
+  "versionId": "a81bc9ee-8ab7-4a5c-8e2a-7564dca374f9",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "3f843183f6e6a006dfd4617f8fb73ce9ddeed1da2ca0a713aa50166fd4eb2c15"

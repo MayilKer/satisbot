@@ -1,5 +1,6 @@
 import logging
 import time
+import html
 from app.services.channels import render, reply_format
 from datetime import datetime, timezone
 
@@ -19,6 +20,20 @@ from app.services.notify import notify_customer_message, notify_handoff
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/chat", tags=["chat"])
 
+COMMANDS = {"/start", "/help"}
+GREETING = (
+    "Salam! Mən <b>{store}</b> mağazasının virtual məsləhətçisiyəm 🌸\n"
+    "Ətir seçməyə, qiymət və çatdırılma barədə məlumat verməyə, sifariş rəsmiləşdirməyə kömək edərəm. "
+    "Sadəcə nə axtardığınızı yazın.\n\n"
+    "Здравствуйте! Я виртуальный консультант магазина <b>{store}</b>. "
+    "Помогу выбрать аромат, подскажу цены и доставку, оформлю заказ. Просто напишите, что ищете."
+)
+
+
+def is_command(message: str) -> bool:
+    """'/start', '/start ref123', '/start@SatisBot' -> True"""
+    first = message.split()[0].split("@")[0].lower()
+    return first in COMMANDS
 
 @router.post("", response_model=ChatResponse)
 def chat(req: ChatRequest) -> ChatResponse:
@@ -48,6 +63,15 @@ def chat(req: ChatRequest) -> ChatResponse:
             notify_customer_message(store, conv, message)          # 🆕 оповещение «💬 новое сообщение»
             return ChatResponse(reply="", language=None, intent="handoff", tools_used=[],
                                 thread_id=conv.thread_id, latency_ms=0, status=conv.status)
+
+        if is_command(message):  # мгновенный ответ без LLM и без записи в историю графа
+            greeting = GREETING.format(store=html.escape(store.name))
+            return ChatResponse(
+                reply=greeting if req.channel == "telegram" else greeting.replace("<b>", "**").replace("</b>", "**"),
+                reply_format=reply_format(req.channel),
+                language=None, intent="command", tools_used=[],
+                thread_id=conv.thread_id, latency_ms=0, status=conv.status,
+            )
 
         config = graph_config(conv)
         start = time.perf_counter()

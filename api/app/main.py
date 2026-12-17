@@ -13,6 +13,12 @@ from app.routers import chat
 from app.routers import chat, handoffs
 from app.routers import orders
 
+from fastapi.responses import JSONResponse
+
+
+class UTF8JSONResponse(JSONResponse):
+    """Явно указываем кодировку: клиенты не должны её угадывать."""
+    media_type = "application/json; charset=utf-8"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -20,7 +26,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="SatışBot API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="SatışBot API", version="0.1.0", lifespan=lifespan, default_response_class=UTF8JSONResponse)
 app.include_router(chat.router)
 app.include_router(handoffs.router)
 app.include_router(orders.router)
