@@ -33,8 +33,8 @@ def find_customer(db: Session, thread_id: str) -> Customer | None:
 
 
 def mask_phone(phone: str) -> str:
-    """'+994557654321' -> '+994 55 *** ** 21'"""
-    return f"{phone[:4]} {phone[4:6]} *** ** {phone[-2:]}"
+    """'+994557654321' -> '+994 55 ••• •• 21'. Не звёздочки: ** в Markdown — это жирный шрифт."""
+    return f"{phone[:4]} {phone[4:6]} ••• •• {phone[-2:]}"
 
 
 def remember_contacts(c: Customer, name: str, phone: str, address: str | None) -> None:

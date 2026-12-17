@@ -80,7 +80,15 @@ def notify_customer_message(store: Store, conv: Conversation, message: str) -> N
 
 def notify_new_order(store: Store, conv: Conversation, order: Order, title: str) -> None:
     price = float(order.price_azn) if order.price_azn is not None else None
-    total = f"{round(price * order.quantity, 2)} AZN" if price is not None else "цена не указана"
+    if price is None:
+        total = "цена не указана"
+    else:
+        items = round(price * order.quantity, 2)
+        if order.delivery_fee is not None:
+            fee = float(order.delivery_fee)
+            total = f"{round(items + fee, 2)} AZN (доставка {'бесплатно' if fee == 0 else f'{fee} AZN'})"
+        else:
+            total = f"{items} AZN + доставка в регион (уточнить)"
     delivery = DELIVERY.get(order.delivery, order.delivery)
     if order.address:
         delivery += f": {esc(order.address)}"

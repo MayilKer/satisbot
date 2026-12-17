@@ -6,14 +6,14 @@ from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.db.models import Conversation, Order, Product
+from app.db.models import Conversation, Order, Product, Store
 from app.db.session import SessionLocal
 from app.schemas.search import SearchFilters
 from app.services.customers import get_or_create_customer, remember_contacts
 from app.services.faq import search_faq
-from app.services.search import search_products
-from app.db.models import Conversation, Order, Product, Store
 from app.services.notify import notify_new_order
+from app.services.pricing import quote
+from app.services.search import search_products
 
 PHONE_RE = re.compile(r"^\+994(10|50|51|55|60|70|77|99)\d{7}$")
 DUPLICATE_WINDOW = timedelta(minutes=10)
@@ -50,13 +50,22 @@ class FaqLookupInput(BaseModel):
     question: str = Field(description="Вопрос покупателя о доставке, оплате, возврате, оригинальности, режиме работы и т.п.")
 
 
+Delivery = Literal["pickup", "courier", "region"]
+
+
+class PreviewOrderInput(BaseModel):
+    product_id: int = Field(description="id товара из search_products или get_product")
+    quantity: int = Field(1, description="количество, от 1 до 5")
+    delivery: Delivery = Field(description="pickup — самовывоз, courier — курьер по Баку, region — доставка в регионы")
+
+
 class CreateOrderInput(BaseModel):
     product_id: int = Field(description="id товара из search_products или get_product")
     quantity: int = Field(1, description="количество, от 1 до 5")
     customer_name: str = Field(description="имя покупателя")
     phone: str = Field(description="телефон, как его написал покупатель, или 'saved', если покупатель подтвердил сохранённый номер из профиля")
-    delivery: Literal["pickup", "courier"] = Field(description="pickup — самовывоз, courier — доставка")
-    address: str | None = Field(None, description="адрес для courier, или 'saved', если покупатель подтвердил сохранённый адрес из профиля")
+    delivery: Delivery = Field(description="pickup — самовывоз, courier — курьер по Баку, region — доставка в регионы")
+    address: str | None = Field(None, description="адрес для courier/region, или 'saved', если покупатель подтвердил сохранённый адрес из профиля")
     comment: str | None = Field(None, description="пожелания покупателя")
 
 
@@ -110,6 +119,22 @@ def build_tools(store_id: int, thread_id: str | None = None) -> list:
         except Exception as e:
             return {"error": f"FAQ временно недоступен ({type(e).__name__})"}
 
+    @tool("preview_order", args_schema=PreviewOrderInput)
+    def preview_order_tool(product_id: int, delivery: str, quantity: int = 1) -> dict:
+        """Считает итог заказа: цена × количество + доставка, срок доставки, сколько осталось до бесплатной доставки.
+        Вызывай ПЕРЕД итоговой сводкой заказа. Все суммы в сводке бери только отсюда — сам ничего не считай."""
+        if not 1 <= quantity <= 5:
+            return {"error": "Количество должно быть от 1 до 5"}
+        with SessionLocal() as db:
+            p = db.get(Product, product_id)
+            if p is None or p.store_id != store_id:
+                return {"error": f"Товар {product_id} не найден в этом магазине"}
+            store = db.get(Store, store_id)
+            result = quote(store.delivery_rules or {}, p.price_azn, quantity, delivery)
+            result["title"] = p.title
+            result["in_stock"] = p.in_stock
+            return result
+
     @tool("create_order_request", args_schema=CreateOrderInput)
     def create_order_request_tool(product_id: int, customer_name: str, phone: str, delivery: str,
                                   quantity: int = 1, address: str | None = None,
@@ -151,12 +176,16 @@ def build_tools(store_id: int, thread_id: str | None = None) -> list:
                 if not customer.address:
                     return {"error": "Сохранённого адреса нет. Спроси адрес у покупателя."}
                 address = customer.address
-            if delivery == "courier" and not (address or "").strip():
-                return {"error": "Для доставки курьером нужен адрес"}
+            if delivery in ("courier", "region") and not (address or "").strip():
+                return {"error": "Для доставки нужен адрес"}
 
-            price = float(p.price_azn) if p.price_azn is not None else None
+            # 5. Итог считает код (тот же quote, что в preview_order) — модель цифры не передаёт
+            store = db.get(Store, store_id)
+            q = quote(store.delivery_rules or {}, p.price_azn, quantity, delivery)
+            if "error" in q:
+                return q
 
-            # 5. Защита от дублей — та же заявка за последние 10 минут
+            # 6. Защита от дублей — та же заявка за последние 10 минут
             since = datetime.now(timezone.utc) - DUPLICATE_WINDOW
             dup = db.scalar(
                 select(Order).where(
@@ -175,36 +204,34 @@ def build_tools(store_id: int, thread_id: str | None = None) -> list:
                     "message": "Такая заявка уже создана. Не создавай новую, просто напомни номер.",
                 }
 
-            # 6. Заявка (цена из БД, а не от модели) + запоминаем контакты в профиле
+            # 7. Заявка (цена и доставка из БД, а не от модели) + запоминаем контакты в профиле
             clean_address = (address or "").strip() or None
+            needs_address = delivery in ("courier", "region")
             order = Order(
                 store_id=store_id,
                 conversation_id=conv.id,
                 product_id=p.id,
                 quantity=quantity,
                 price_azn=p.price_azn,
+                delivery_fee=q.get("delivery_fee_azn"),  # None для region: сумму уточнит менеджер
                 customer_name=customer_name.strip(),
                 phone=phone_norm,
                 delivery=delivery,
-                address=clean_address if delivery == "courier" else None,
+                address=clean_address if needs_address else None,
                 comment=(comment or "").strip() or None,
             )
             db.add(order)
             remember_contacts(customer, customer_name.strip(), phone_norm,
-                              clean_address if delivery == "courier" else None)
+                              clean_address if needs_address else None)
             db.commit()
-
-            notify_new_order(db.get(Store, store_id), conv, order, p.title)
+            notify_new_order(store, conv, order, p.title)
 
             return {
                 "order_id": order.id,
                 "title": p.title,
-                "quantity": quantity,
-                "price_azn": price,
-                "total_azn": round(price * quantity, 2) if price is not None else None,
-                "delivery": delivery,
+                **{k: v for k, v in q.items() if k != "delivery_days"},
                 "status": "new",
                 "message": "Заявка создана. Менеджер свяжется для подтверждения.",
             }
 
-    return [search_products_tool, get_product_tool, faq_lookup_tool, create_order_request_tool]
+    return [search_products_tool, get_product_tool, faq_lookup_tool, preview_order_tool, create_order_request_tool]

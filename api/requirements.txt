@@ -15,3 +15,4 @@ langgraph
 langgraph-checkpoint-postgres
 psycopg[binary]
 psycopg-pool
+pytest

@@ -20,7 +20,7 @@ class Store(Base):
     operator_chat_id: Mapped[str | None] = mapped_column(String(50))
     tone: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
+    delivery_rules: Mapped[dict | None] = mapped_column(JSONB)
     products: Mapped[list["Product"]] = relationship(back_populates="store")
 
 
@@ -89,6 +89,7 @@ class Order(Base):
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
     quantity: Mapped[int] = mapped_column(default=1)
     price_azn: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))  # снимок цены на момент заказа
+    delivery_fee: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))  # None = регион, уточнит менеджер
     customer_name: Mapped[str] = mapped_column(String(100))
     phone: Mapped[str] = mapped_column(String(20))
     delivery: Mapped[str] = mapped_column(String(20))  # pickup / courier

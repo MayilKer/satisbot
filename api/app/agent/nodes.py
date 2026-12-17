@@ -14,9 +14,13 @@ from app.db.models import Store
 from app.db.session import SessionLocal
 from app.services.customers import find_customer, profile_for_prompt
 
-AGENT_PROMPT_VERSION = "agent_v5"
+AGENT_PROMPT_VERSION = "agent_v6"
 AGENT_PROMPT = (Path(__file__).parent / "prompts" / f"{AGENT_PROMPT_VERSION}.md").read_text(encoding="utf-8")
-OPERATOR_PREFIX = "[Менеджер магазина]: "
+# Сообщения, которые написал НЕ агент: помечаем в тексте, модель не видит поле name
+SPECIAL_PREFIX = {
+    "operator": "[Менеджер магазина]: ",
+    "handoff": "[Система: диалог передан менеджеру] ",
+}
 MAX_TOOL_STEPS = 5
 HISTORY_TURNS = 6  # сколько последних реплик покупателя (вместе с ответами) видит агент
 
@@ -38,9 +42,10 @@ def understand_chain_for(store_id: int):
 # ---------- помощники для истории ----------
 
 def mark_operator(message):
-    """Модель не видит поле name, поэтому помечаем ответы менеджера прямо в тексте."""
-    if isinstance(message, AIMessage) and message.name == "operator":
-        return AIMessage(content=OPERATOR_PREFIX + text_of_message(message), name="operator")
+    """Модель не видит поле name, поэтому помечаем ответы менеджера и служебные сообщения прямо в тексте.
+    Иначе агент считает их своими ответами и начинает их «исправлять»."""
+    if isinstance(message, AIMessage) and message.name in SPECIAL_PREFIX:
+        return AIMessage(content=SPECIAL_PREFIX[message.name] + text_of_message(message), name=message.name)
     return message
 
 
@@ -83,7 +88,7 @@ def conversation_only(messages: list) -> list:
         if isinstance(m, HumanMessage):
             history.append(m)
         elif isinstance(m, AIMessage) and not m.tool_calls:
-            history.append(mark_operator(m) if m.name == "operator" else text_only(m))
+            history.append(mark_operator(m) if m.name in SPECIAL_PREFIX else text_only(m))
     history = history[-10:]
     while history and not isinstance(history[0], HumanMessage):  # диалог должен начинаться с покупателя
         history.pop(0)
@@ -153,7 +158,7 @@ def tools_node(state: ChatState, config: RunnableConfig) -> dict:
 def handoff_node(state: ChatState) -> dict:
     """Сообщает покупателю, что вопрос передан менеджеру. Это сообщение остаётся в истории диалога."""
     text = HANDOFF_TEXT.get(state.get("language"), HANDOFF_TEXT["az"])
-    return {"messages": [AIMessage(content=text)]}
+    return {"messages": [AIMessage(content=text, name="handoff")]}  # name: агент поймёт, что это не его ответ
 
 
 def operator_node(state: ChatState) -> dict:
