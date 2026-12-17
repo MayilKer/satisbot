@@ -13,6 +13,7 @@ from app.agent.utils import text_of as text_of_message
 from app.db.models import Store
 from app.db.session import SessionLocal
 from app.services.customers import find_customer, profile_for_prompt
+from app.config import settings
 
 AGENT_PROMPT_VERSION = "agent_v6"
 AGENT_PROMPT = (Path(__file__).parent / "prompts" / f"{AGENT_PROMPT_VERSION}.md").read_text(encoding="utf-8")
@@ -114,6 +115,10 @@ def agent_node(state: ChatState, config: RunnableConfig) -> dict:
     hint = (f"intent: {state['intent']}; поисковый запрос на русском: {state.get('search_query_ru')}; "
             f"фильтры: {state.get('filters')}")
     # профиль покупателя: длинная память, которая не выпадает из окна истории
+    gap = state.get("gap_hours") or 0
+    if gap >= settings.session_gap_hours:
+        hint += (f"; покупатель вернулся после паузы ~{gap:.0f} ч: поздоровайся заново и отвечай на текущее сообщение. "
+                 "Не ссылайся на прошлые варианты и темы, пока покупатель сам о них не спросит")
     with SessionLocal() as db:
         profile = profile_for_prompt(find_customer(db, thread_id))
     system = SystemMessage(

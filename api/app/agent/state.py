@@ -14,3 +14,4 @@ class ChatState(TypedDict, total=False):  # total=False: на вход хват�
     handoff_reason: str | None
     steps: int  # сколько раз за этот ход вызывались tools
     operator_action: str  # "reply" или "release" — что сделал оператор
+    gap_hours: float

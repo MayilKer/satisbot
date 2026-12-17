@@ -69,7 +69,8 @@ def profile_for_prompt(c: Customer | None) -> str:
     if c.name:
         lines.append(f"- имя: {c.name}")
     if c.phone:
-        lines.append(f"- телефон сохранён: {mask_phone(c.phone)}")
+        source = " — покупатель сам назвал его при прошлом заказе" if c.orders_count else ""
+        lines.append(f"- телефон сохранён: {mask_phone(c.phone)}{source}")
     if c.address:
         lines.append(f"- адрес сохранён: {c.address}")
     if c.orders_count:

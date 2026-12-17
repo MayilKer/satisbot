@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     chat_rate_limit: int = 20  # сообщений в минуту на пользователя
     n8n_events_url: str = ""
     events_secret: str = ""
+    session_gap_hours: float = 6.0  # после такой паузы бот начинает разговор заново
 
 
 settings = Settings()

@@ -14,7 +14,7 @@ from app.db.models import Store
 from app.db.session import SessionLocal
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.cache import check_rate_limit
-from app.services.conversations import get_or_create, graph_config
+from app.services.conversations import get_or_create, graph_config, hours_since
 from app.services.customers import get_or_create_customer, remember_preferences
 from app.services.notify import notify_customer_message, notify_handoff
 logger = logging.getLogger(__name__)
@@ -52,6 +52,7 @@ def chat(req: ChatRequest) -> ChatResponse:
 
         conv = get_or_create(db, req.store_id, req.channel, req.external_user_id)
         now = datetime.now(timezone.utc)
+        gap_hours = hours_since(conv.last_message_at, now)  # 🆕 до обновления времени
         conv.last_message_at = now
         conv.last_inbound_at = now
         db.commit()  # диалог должен быть виден инструментам; не держим транзакцию во время LLM
@@ -77,7 +78,9 @@ def chat(req: ChatRequest) -> ChatResponse:
         start = time.perf_counter()
         try:
             result = get_graph().invoke(
-                {"messages": [HumanMessage(content=message)], "store_id": req.store_id}, config=config
+                {"messages": [HumanMessage(content=message)], "store_id": req.store_id,
+                 "gap_hours": round(gap_hours, 1)},
+                config=config,
             )
         except Exception:
             logger.exception("chat failed for thread %s", conv.thread_id)
