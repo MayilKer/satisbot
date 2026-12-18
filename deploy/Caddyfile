@@ -1,0 +1,17 @@
+# Caddy: HTTPS-сертификаты Let's Encrypt получает и продлевает сам.
+# Адреса берутся из переменных окружения (см. docker-compose.prod.yml и .env на сервере).
+
+# n8n: сюда Telegram шлёт webhook, редактор защищён логином n8n
+{$N8N_HOST} {
+	reverse_proxy n8n:5678
+}
+
+# Панель оператора: Streamlit сам паролей не умеет, поэтому вход проверяет Caddy
+{$PANEL_HOST} {
+	basic_auth {
+		{$PANEL_USER} {$PANEL_PASSWORD_HASH}
+	}
+	reverse_proxy panel:8501
+}
+
+# API наружу НЕ публикуем: его вызывают только n8n и панель внутри сети Docker.

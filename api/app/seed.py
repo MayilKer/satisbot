@@ -1,3 +1,5 @@
+import os
+
 from sqlalchemy import select
 
 from app.db.models import Store
@@ -13,6 +15,12 @@ MARTHOUSE = {
         "release_year": {"type": "number", "label_ru": "год выпуска"},
     },
     "languages": ["az", "ru"],
+    "delivery_rules": {
+        "pickup": {"fee": 0, "days": "bu gün / сегодня"},
+        "courier": {"fee": 5, "free_from": 100, "days": "1 iş günü / 1 рабочий день"},
+        "region": {"fee_min": 7, "fee_max": 12, "days": "2–4 iş günü / 2–4 рабочих дня"},
+    },
+    "operator_chat_id": os.environ.get("OPERATOR_CHAT_ID"),
 }
 
 

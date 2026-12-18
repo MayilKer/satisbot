@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
     ports:
-      - "5433:5432"          # 5432 на Mac занят локальным Postgres
+      - "127.0.0.1:5433:5432"          # 5432 на Mac занят локальным Postgres
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -20,7 +20,7 @@ services:
     image: redis:7-alpine
     container_name: satisbot-redis
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -31,7 +31,7 @@ services:
     image: qdrant/qdrant:v1.18.2
     container_name: satisbot-qdrant
     ports:
-      - "6333:6333"
+      - "127.0.0.1:6333:6333"
     volumes:
       - qdrant_data:/qdrant/storage
 
@@ -40,7 +40,7 @@ services:
     container_name: satisbot-n8n
     restart: unless-stopped
     ports:
-      - "5678:5678"
+      - "127.0.0.1:5678:5678"
     environment:
       - GENERIC_TIMEZONE=Asia/Baku
       - TZ=Asia/Baku
@@ -54,7 +54,7 @@ services:
     restart: unless-stopped
     env_file: .env
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./api/app:/code/app          # код с Mac сразу виден в контейнере
       - ./scraper:/code/scraper      # адаптеры и импорт используют модели из app
@@ -76,7 +76,7 @@ services:
       - API_URL=http://api:8000
       - STORE_ID=2
     ports:
-      - "8501:8501"
+      - "127.0.0.1:8501:8501"
     volumes:
       - ./panel:/panel
     depends_on:

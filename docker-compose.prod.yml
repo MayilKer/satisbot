@@ -1,0 +1,43 @@
+# Настройки для сервера. Запуск:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Этот файл дополняет docker-compose.yml: совпадающие поля заменяются, новые добавляются.
+services:
+  api:
+    # без --reload: на сервере код не правят на лету; 2 процесса — два запроса параллельно
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+    restart: unless-stopped
+
+  n8n:
+    environment:
+      - GENERIC_TIMEZONE=Asia/Baku
+      - TZ=Asia/Baku
+      - WEBHOOK_URL=https://${N8N_HOST}/
+      - N8N_PROXY_HOPS=1
+    restart: unless-stopped
+
+  # временный туннель на сервере не нужен: там постоянный адрес через Caddy
+  cloudflared:
+    profiles: ["dev"]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - N8N_HOST=${N8N_HOST}
+      - PANEL_HOST=${PANEL_HOST}
+      - PANEL_USER=${PANEL_USER}
+      - PANEL_PASSWORD_HASH=${PANEL_PASSWORD_HASH}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data        # сертификаты: без volume Caddy запрашивал бы их при каждом старте
+      - caddy_config:/config
+    depends_on:
+      - n8n
+      - panel
+
+volumes:
+  caddy_data:
+  caddy_config:

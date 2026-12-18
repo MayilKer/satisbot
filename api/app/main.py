@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from qdrant_client import QdrantClient
 from sqlalchemy import text
 
+from app.agent.understand import PROMPT_VERSION
 from app.config import settings
 from app.db import models  # noqa: F401 — регистрирует модели в Base.metadata
 from app.db.session import Base, engine
@@ -65,6 +66,8 @@ def health():
         "postgres": check_postgres(),
         "redis": check_redis(),
         "qdrant": check_qdrant(),
+        "versions": {"agent_prompt": settings.agent_prompt_version, "understand_prompt": PROMPT_VERSION,
+                     "agent_effort": settings.agent_effort, "understand_effort": settings.understand_effort},
     }
     ok = all(checks.values())
     return JSONResponse(
