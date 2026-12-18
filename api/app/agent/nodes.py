@@ -8,7 +8,8 @@ from langgraph.types import interrupt
 
 from app.agent.state import ChatState
 from app.agent.tools import build_tools
-from app.agent.understand import build_understand_chain, llm
+from app.agent.llm import agent_llm as llm
+from app.agent.understand import build_understand_chain
 from app.agent.utils import text_of as text_of_message
 from app.db.models import Store
 from app.db.session import SessionLocal
