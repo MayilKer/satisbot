@@ -11,20 +11,28 @@ from app.agent.tools import build_tools
 from app.agent.llm import agent_llm as llm
 from app.agent.understand import build_understand_chain
 from app.agent.utils import text_of as text_of_message
+from app.config import settings
 from app.db.models import Store
 from app.db.session import SessionLocal
 from app.services.customers import find_customer, profile_for_prompt
-from app.config import settings
 
-AGENT_PROMPT_VERSION = "agent_v6"
+AGENT_PROMPT_VERSION = settings.agent_prompt_version  # версия — в config/.env, а не в коде
 AGENT_PROMPT = (Path(__file__).parent / "prompts" / f"{AGENT_PROMPT_VERSION}.md").read_text(encoding="utf-8")
+
+# Промпт делится на постоянную часть (кэшируется у Anthropic) и данные текущего хода (меняются каждый раз).
+# Кэш работает по префиксу: tools -> system -> messages, поэтому всё изменчивое — строго после постоянной части.
+DYNAMIC_MARKER = "## Данные текущего хода"
+if DYNAMIC_MARKER not in AGENT_PROMPT:
+    raise RuntimeError(f"{AGENT_PROMPT_VERSION}.md: нет раздела «{DYNAMIC_MARKER}» в конце промпта")
+STATIC_PROMPT, _dynamic = AGENT_PROMPT.split(DYNAMIC_MARKER, 1)
+DYNAMIC_TEMPLATE = DYNAMIC_MARKER + _dynamic
 # Сообщения, которые написал НЕ агент: помечаем в тексте, модель не видит поле name
 SPECIAL_PREFIX = {
     "operator": "[Менеджер магазина]: ",
     "handoff": "[Система: диалог передан менеджеру] ",
 }
 MAX_TOOL_STEPS = 5
-HISTORY_TURNS = 6  # сколько последних реплик покупателя (вместе с ответами) видит агент
+HISTORY_TURNS = 10  # сколько последних реплик покупателя (вместе с ответами) видит агент
 
 HANDOFF_TEXT = {
     "az": "Sorğunuzu menecerə ötürürəm, tezliklə sizinlə əlaqə saxlayacaq.",
@@ -66,6 +74,29 @@ def text_only(message) -> AIMessage:
         return AIMessage(content=message.content)
     text = "".join(b.get("text", "") for b in message.content if isinstance(b, dict))
     return AIMessage(content=text)
+
+
+def compact_tool_result(message: ToolMessage) -> ToolMessage:
+    """Результат tool из ПРОШЛОГО хода -> короткая пометка. Полный JSON нужен только в текущем ходе.
+
+    Детерминированно: одинаковый вход -> одинаковый выход (важно для подписи thinking и кэша).
+    preview_order и create_order_request не трогаем: они короткие и в них важны все цифры.
+    """
+    try:
+        data = json.loads(message.content)
+    except (TypeError, ValueError):
+        return message
+
+    if message.name == "search_products" and isinstance(data, list):
+        items = "; ".join(f"id {d.get('product_id')}: {d.get('title')} — {d.get('price_azn')} AZN" for d in data)
+        text = f"[показано ранее] {items}"
+    elif message.name == "get_product" and isinstance(data, dict) and "title" in data:
+        text = f"[показано ранее] id {data.get('product_id')}: {data.get('title')} — {data.get('price_azn')} AZN"
+    elif message.name == "faq_lookup" and isinstance(data, list):
+        text = "[из FAQ ранее] " + " | ".join(str(d.get("answer", ""))[:200] for d in data[:2])
+    else:
+        return message
+    return message.model_copy(update={"content": text})
 
 
 def history_window(messages: list) -> list:
@@ -115,22 +146,28 @@ def agent_node(state: ChatState, config: RunnableConfig) -> dict:
     thread_id = config["configurable"]["thread_id"]  # LangGraph передаёт config в узел сам
     hint = (f"intent: {state['intent']}; поисковый запрос на русском: {state.get('search_query_ru')}; "
             f"фильтры: {state.get('filters')}")
-    # профиль покупателя: длинная память, которая не выпадает из окна истории
     gap = state.get("gap_hours") or 0
     if gap >= settings.session_gap_hours:
         hint += (f"; покупатель вернулся после паузы ~{gap:.0f} ч: поздоровайся заново и отвечай на текущее сообщение. "
                  "Не ссылайся на прошлые варианты и темы, пока покупатель сам о них не спросит")
+    # профиль покупателя: длинная память, которая не выпадает из окна истории
     with SessionLocal() as db:
         profile = profile_for_prompt(find_customer(db, thread_id))
-    system = SystemMessage(
-        AGENT_PROMPT.replace("{language}", state["language"])
-        .replace("{hint}", hint)
-        .replace("{profile}", profile)
-    )
+    dynamic = (DYNAMIC_TEMPLATE.replace("{language}", state["language"])
+               .replace("{hint}", hint)
+               .replace("{profile}", profile))
+    system = SystemMessage(content=[
+        # постоянная часть + описания tools перед ней -> кэш (5 мин): чтение в 10 раз дешевле и быстрее
+        {"type": "text", "text": STATIC_PROMPT, "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": dynamic},
+    ])
     # окно стабильно внутри хода: начинается с реплики покупателя и не сдвигается между вызовами tools
     window = history_window(state["messages"])
     last_human = max(i for i, m in enumerate(window) if isinstance(m, HumanMessage))
     window = [strip_thinking(m) if i < last_human else m for i, m in enumerate(window)]
+    # старые результаты tools -> короткие пометки (текущий ход не трогаем)
+    window = [compact_tool_result(m) if i < last_human and isinstance(m, ToolMessage) else m
+              for i, m in enumerate(window)]
     window = [mark_operator(m) for m in window]
     response = llm.bind_tools(build_tools(state["store_id"], thread_id)).invoke(
         [system, *window],

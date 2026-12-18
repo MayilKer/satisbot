@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     session_gap_hours: float = 6.0  # после такой паузы бот начинает разговор заново
     understand_effort: str = "low"     # классификация: -1 с p50, understand_eval 22/22
     agent_effort: str = "medium"       # low не дал измеримого выигрыша; вернёмся после eval качества (Шаг 5)
+    agent_prompt_version: str = "agent_v7"
 
 
 settings = Settings()
