@@ -53,6 +53,11 @@ def _to_operators(store: Store, kind: str, text: str) -> None:
     _send(kind, "telegram", store.operator_chat_id, text)
 
 
+def is_test(conv: Conversation) -> bool:
+    """Канал cli — наши тесты и eval: операторов о нём не беспокоим."""
+    return conv.channel == "cli"
+
+
 def who(conv: Conversation) -> str:
     return f"{esc(conv.channel)}:{esc(conv.external_user_id)}"
 
@@ -60,6 +65,8 @@ def who(conv: Conversation) -> str:
 # ---------- операторам ----------
 
 def notify_handoff(store: Store, conv: Conversation, reason: str | None, last_message: str) -> None:
+    if is_test(conv):
+        return
     # reason и last_message пришли от модели/покупателя -> экранируем; who() уже экранирует сам
     text = (
         f"🔴 <b>Диалог №{conv.id} ждёт оператора</b>\n"
@@ -71,6 +78,8 @@ def notify_handoff(store: Store, conv: Conversation, reason: str | None, last_me
 
 
 def notify_customer_message(store: Store, conv: Conversation, message: str) -> None:
+    if is_test(conv):
+        return
     text = (
         f"💬 <b>Новое сообщение</b> в диалоге №{conv.id} ({who(conv)}):\n"
         f"«{esc(message[:300])}»"
@@ -79,6 +88,8 @@ def notify_customer_message(store: Store, conv: Conversation, message: str) -> N
 
 
 def notify_new_order(store: Store, conv: Conversation, order: Order, title: str) -> None:
+    if is_test(conv):
+        return
     price = float(order.price_azn) if order.price_azn is not None else None
     if price is None:
         total = "цена не указана"

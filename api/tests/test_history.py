@@ -15,7 +15,8 @@ def test_search_result_is_compacted():
         {"product_id": 982, "title": "Lattafa Khamrah Qahwa", "price_azn": 139.0, "description_snippet": "…"},
     ])
     c = compact_tool_result(m)
-    assert c.content == "[показано ранее] id 981: Lattafa Khamrah — 199.0 AZN; id 982: Lattafa Khamrah Qahwa — 139.0 AZN"
+    assert c.content.startswith("[показано ранее")
+    assert "id 981: Lattafa Khamrah — 199.0 AZN; id 982: Lattafa Khamrah Qahwa — 139.0 AZN" in c.content
     assert c.tool_call_id == "call_1"  # связь с вызовом tool обязана сохраниться
     assert "описание" not in c.content
 

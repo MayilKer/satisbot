@@ -89,9 +89,10 @@ def compact_tool_result(message: ToolMessage) -> ToolMessage:
 
     if message.name == "search_products" and isinstance(data, list):
         items = "; ".join(f"id {d.get('product_id')}: {d.get('title')} — {d.get('price_azn')} AZN" for d in data)
-        text = f"[показано ранее] {items}"
+        text = f"[показано ранее; ноты и описания сокращены, то, что ты тогда о них написал, верно] {items}"
     elif message.name == "get_product" and isinstance(data, dict) and "title" in data:
-        text = f"[показано ранее] id {data.get('product_id')}: {data.get('title')} — {data.get('price_azn')} AZN"
+        text = (f"[показано ранее; подробности сокращены, то, что ты тогда написал, верно] "
+                f"id {data.get('product_id')}: {data.get('title')} — {data.get('price_azn')} AZN")
     elif message.name == "faq_lookup" and isinstance(data, list):
         text = "[из FAQ ранее] " + " | ".join(str(d.get("answer", ""))[:200] for d in data[:2])
     else:
